@@ -1,0 +1,216 @@
+<div>
+    <!-- Header Page Actions -->
+    <header style="margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h2 class="font-display" style="font-size: 2.25rem; margin-bottom: 0.25rem;">Stok Bahan Ajar</h2>
+            <p style="color: var(--text-muted);">Monitoring dan manajemen inventori UT seluruh daerah</p>
+        </div>
+        <button @click="openAddModal" class="btn btn-primary">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"></path></svg>
+            Tambah Bahan Ajar
+        </button>
+    </header>
+
+    <!-- Filters Section -->
+    <div class="glass" style="padding: 1.5rem; margin-bottom: 2rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; align-items: end;">
+            <!-- Search -->
+            <div class="input-group" style="margin-bottom: 0;">
+                <label>Cari Bahan Ajar</label>
+                <input type="text" v-model="filters.searchQuery" placeholder="Kode atau Judul...">
+            </div>
+            
+            <!-- UT-Daerah -->
+            <div class="input-group" style="margin-bottom: 0;">
+                <label>UT-Daerah</label>
+                <select v-model="filters.filterUpbjj">
+                    <option value="">Semua UT-Daerah</option>
+                    <option v-for="upbjj in upbjjList" :key="upbjj" :value="upbjj">{{ upbjj }}</option>
+                </select>
+            </div>
+
+            <!-- Dependent Filter: Category only shows when UPBJJ is selected -->
+            <div class="input-group" style="margin-bottom: 0;" v-if="filters.filterUpbjj">
+                <label>Kategori</label>
+                <select v-model="filters.filterKategori">
+                    <option value="">Semua Kategori</option>
+                    <option v-for="cat in kategoriList" :key="cat" :value="cat">{{ cat }}</option>
+                </select>
+            </div>
+
+            <!-- Sort -->
+            <div class="input-group" style="margin-bottom: 0;">
+                <label>Urutkan Berdasarkan</label>
+                <div style="display: flex; gap: 0.5rem;">
+                    <select v-model="filters.sortBy" style="flex: 1;">
+                        <option value="judul">Judul</option>
+                        <option value="qty">Stok</option>
+                        <option value="harga">Harga</option>
+                    </select>
+                    <button @click="toggleSortOrder" class="btn btn-outline" style="padding: 0.75rem;" title="Ubah Arah Urutan">
+                        <svg v-if="filters.sortOrder === 'asc'" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"></path></svg>
+                        <svg v-else width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 4h13M3 8h9m-9 4h6m4 0l4 4m0 0l4-4m-4 4v-12"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+            <div style="display: flex; gap: 1.5rem; align-items: center;">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem;">
+                    <input type="checkbox" v-model="filters.filterLowStock">
+                    Tampilkan Stok Menipis/Kosong (Qty < Safety)
+                </label>
+            </div>
+            <button @click="resetFilters" class="btn btn-outline" style="font-size: 0.75rem; padding: 0.5rem 1rem;">Reset Filter</button>
+        </div>
+    </div>
+
+    <!-- Table Section -->
+    <div class="glass" style="padding: 1rem; overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>KODE / JUDUL MATA KULIAH</th>
+                    <th>KATEGORI</th>
+                    <th>UT-DAERAH</th>
+                    <th>LOKASI RAK</th>
+                    <th>HARGA</th>
+                    <th>STOK / SAFETY</th>
+                    <th>STATUS</th>
+                    <th>AKSI</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="item in filteredStok" :key="item.kode">
+                    <td>
+                        <div style="font-weight: 700; color: var(--accent); font-size: 0.95rem;">{{ item.kode }}</div>
+                        <div style="font-size: 0.875rem; font-weight: 500; margin-top: 0.1rem; color: var(--text-main);">{{ item.judul }}</div>
+                    </td>
+                    <td>
+                        <span class="glass" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border-color: rgba(255,255,255,0.05); background: rgba(30, 41, 59, 0.4);">
+                            {{ item.kategori }}
+                        </span>
+                    </td>
+                    <td>{{ item.upbjj }}</td>
+                    <td><code>{{ item.lokasiRak || '-' }}</code></td>
+                    <td><span style="font-weight: 600;">{{ item.harga | formatRupiah }}</span></td>
+                    <td>
+                        <div :style="{ color: item.qty < item.safety ? 'var(--danger)' : 'var(--text-main)', fontWeight: '700' }">
+                            {{ item.qty | formatBuah }} / {{ item.safety | formatBuah }}
+                        </div>
+                    </td>
+                    <td>
+                        <div class="status-cell-wrapper">
+                            <!-- Custom Element Status Badge nested inside -->
+                            <status-badge mode="stock" :qty="item.qty" :safety="item.safety"></status-badge>
+                            
+                            <!-- Custom HTML Tooltip displaying catatanHTML on mouse hover -->
+                            <div class="stock-tooltip">
+                                <strong style="display: block; margin-bottom: 0.25rem; color: var(--accent);">Catatan Buku:</strong>
+                                <span v-html="item.catatanHTML || '<i>Tidak ada catatan tambahan</i>'"></span>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <!-- Edit Action -->
+                            <button @click="openEditModal(item)" class="btn btn-outline" style="padding: 0.5rem; border-radius: 8px;" title="Edit Bahan Ajar">
+                                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                            </button>
+                            <!-- Delete Action -->
+                            <button @click="deleteItem(item.kode)" class="btn btn-outline" style="padding: 0.5rem; border-radius: 8px; color: var(--danger); border-color: rgba(239, 68, 68, 0.2);" title="Hapus Bahan Ajar">
+                                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                <tr v-if="filteredStok.length === 0">
+                    <td colspan="8" style="text-align: center; padding: 4rem; color: var(--text-muted);">
+                        <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">🚫</div>
+                        Tidak ada data bahan ajar yang sesuai dengan filter pencarian.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Modal Form (Nested custom element app-modal) -->
+    <app-modal v-model="isModalOpen">
+        <template v-slot:title>
+            {{ isEditMode ? 'Edit Stok Bahan Ajar' : 'Tambah Bahan Ajar Baru' }}
+        </template>
+        
+        <!-- Form allows Enter key submission naturally -->
+        <form @submit.prevent="saveStock">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                <div class="input-group">
+                    <label>Kode Mata Kuliah *</label>
+                    <input type="text" v-model.trim="form.kode" placeholder="Misal: EKMA4116" :disabled="isEditMode" required ref="kodeInput">
+                    <span v-if="errors.kode" style="color: var(--danger); font-size: 0.75rem;">{{ errors.kode }}</span>
+                </div>
+                <div class="input-group">
+                    <label>Nama Mata Kuliah *</label>
+                    <input type="text" v-model.trim="form.judul" placeholder="Judul Buku" required>
+                    <span v-if="errors.judul" style="color: var(--danger); font-size: 0.75rem;">{{ errors.judul }}</span>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                <div class="input-group">
+                    <label>Kategori Mata Kuliah *</label>
+                    <select v-model="form.kategori" required>
+                        <option value="" disabled>Pilih Kategori</option>
+                        <option v-for="cat in kategoriList" :key="cat" :value="cat">{{ cat }}</option>
+                    </select>
+                    <span v-if="errors.kategori" style="color: var(--danger); font-size: 0.75rem;">{{ errors.kategori }}</span>
+                </div>
+                <div class="input-group">
+                    <label>UT-Daerah *</label>
+                    <select v-model="form.upbjj" required>
+                        <option value="" disabled>Pilih UPBJJ Daerah</option>
+                        <option v-for="upbjj in upbjjList" :key="upbjj" :value="upbjj">{{ upbjj }}</option>
+                    </select>
+                    <span v-if="errors.upbjj" style="color: var(--danger); font-size: 0.75rem;">{{ errors.upbjj }}</span>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem;">
+                <div class="input-group">
+                    <label>Lokasi Rak *</label>
+                    <input type="text" v-model.trim="form.lokasiRak" placeholder="Misal: R1-A3" required>
+                    <span v-if="errors.lokasiRak" style="color: var(--danger); font-size: 0.75rem;">{{ errors.lokasiRak }}</span>
+                </div>
+                <div class="input-group">
+                    <label>Harga (IDR) *</label>
+                    <input type="number" v-model.number="form.harga" min="0" required>
+                    <span v-if="errors.harga" style="color: var(--danger); font-size: 0.75rem;">{{ errors.harga }}</span>
+                </div>
+                <div class="input-group">
+                    <label>Jumlah Stok *</label>
+                    <input type="number" v-model.number="form.qty" min="0" required>
+                    <span v-if="errors.qty" style="color: var(--danger); font-size: 0.75rem;">{{ errors.qty }}</span>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                <div class="input-group">
+                    <label>Safety Stock *</label>
+                    <input type="number" v-model.number="form.safety" min="0" required>
+                    <span v-if="errors.safety" style="color: var(--danger); font-size: 0.75rem;">{{ errors.safety }}</span>
+                </div>
+                <div class="input-group">
+                    <label>Catatan (HTML Format)</label>
+                    <input type="text" v-model="form.catatanHTML" placeholder="Misal: <strong>Cover baru</strong>">
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button type="button" @click="closeModal" class="btn btn-outline" style="flex: 1; justify-content: center;">Batal</button>
+                <button type="submit" class="btn btn-primary" style="flex: 2; justify-content: center;">
+                    {{ isEditMode ? 'Simpan Perubahan' : 'Tambahkan Buku' }}
+                </button>
+            </div>
+        </form>
+    </app-modal>
+</div>

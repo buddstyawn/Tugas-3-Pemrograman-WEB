@@ -1,0 +1,180 @@
+<div>
+    <!-- Header Page Actions -->
+    <header style="margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem;">
+        <div>
+            <h2 class="font-display" style="font-size: 2.25rem; margin-bottom: 0.25rem;">Tracking Delivery Order</h2>
+            <p style="color: var(--text-muted);">Pantau status pengiriman bahan ajar ke mahasiswa secara real-time</p>
+        </div>
+        <button @click="isNewOrderModalOpen = true" class="btn btn-primary">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"></path></svg>
+            Input DO Baru
+        </button>
+    </header>
+
+    <!-- Search Section -->
+    <div class="glass" style="padding: 1.5rem; margin-bottom: 2rem;">
+        <div class="input-group" style="margin-bottom: 0; position: relative;">
+            <label style="display: flex; justify-content: space-between;">
+                <span>Cari Delivery Order (NIM atau Nomor DO)</span>
+                <span style="font-size: 0.75rem; color: var(--text-muted);">Tekan [Enter] untuk mencari, [Esc] untuk reset</span>
+            </label>
+            <!-- Keydown listeners for Enter (submit search) and Esc (clear search) -->
+            <div style="display: flex; gap: 0.75rem;">
+                <div style="position: relative; flex: 1;">
+                    <input type="text" v-model="searchQueryInput" @keydown.enter="submitSearch" @keydown.esc="clearSearch" placeholder="Masukkan Nomor DO atau NIM... Contoh: DO2025-001 atau 123456789" style="padding-right: 2.5rem;">
+                    <button v-if="searchQueryInput" @click="clearSearch" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.25rem;">&times;</button>
+                </div>
+                <button @click="submitSearch" class="btn btn-outline" style="padding: 0.75rem 1.5rem;">Cari</button>
+            </div>
+        </div>
+        <div v-if="activeSearchQuery" style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--accent); display: flex; align-items: center; gap: 0.5rem;">
+            <span>Menampilkan hasil pencarian untuk: "<strong>{{ activeSearchQuery }}</strong>"</span>
+            <button @click="clearSearch" style="background: none; border: none; color: var(--text-main); text-decoration: underline; cursor: pointer; font-size: 0.8rem;">(Reset)</button>
+        </div>
+    </div>
+
+    <!-- Tracking List Table -->
+    <div class="glass" style="padding: 1rem; overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>NOMOR DO</th>
+                    <th>NIM / MAHASISWA</th>
+                    <th>EKSPEDISI</th>
+                    <th>PAKET</th>
+                    <th>TANGGAL KIRIM</th>
+                    <th>TOTAL BIAYA</th>
+                    <th>STATUS AKHIR</th>
+                    <th>AKSI</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="doItem in filteredTracking" :key="doItem.nomorDO" @click="openDetailModal(doItem)" style="cursor: pointer;" title="Klik untuk melihat detail & timeline">
+                    <td><code style="color: var(--accent); font-weight: 700; font-size: 0.95rem;">{{ doItem.nomorDO }}</code></td>
+                    <td>
+                        <div style="font-weight: 600; color: var(--text-main);">{{ doItem.nama }}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.1rem;">NIM: {{ doItem.nim }}</div>
+                    </td>
+                    <td>{{ doItem.ekspedisi }}</td>
+                    <td>
+                        <span class="glass" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; border-color: rgba(255,255,255,0.05); background: rgba(30, 41, 59, 0.4);">
+                            {{ doItem.paket }}
+                        </span>
+                    </td>
+                    <td>{{ doItem.tanggalKirim }}</td>
+                    <td><span style="font-weight: 600; color: var(--success);">{{ doItem.total | formatRupiah }}</span></td>
+                    <td>
+                        <!-- Nested Status Badge custom element -->
+                        <status-badge mode="do" :status-text="doItem.status"></status-badge>
+                    </td>
+                    <td @click.stop>
+                        <button @click="openDetailModal(doItem)" class="btn btn-outline" style="padding: 0.5rem 1rem; font-size: 0.75rem; border-radius: 8px;">
+                            Detail & Update
+                        </button>
+                    </td>
+                </tr>
+                <tr v-if="filteredTracking.length === 0">
+                    <td colspan="8" style="text-align: center; padding: 4rem; color: var(--text-muted);">
+                        <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">🔎</div>
+                        Tidak ada Delivery Order yang cocok dengan kriteria pencarian.
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Modal 1: Input DO Baru -->
+    <app-modal v-model="isNewOrderModalOpen" custom-style="padding: 2.5rem; width: 95%; max-width: 650px;">
+        <template v-slot:title>Input Delivery Order Baru</template>
+        <!-- Nested Order Form Component -->
+        <order-form 
+            :paket="paketList" 
+            :ekspedisi="pengirimanList" 
+            @created="saveNewOrder"
+            @cancel="isNewOrderModalOpen = false">
+        </order-form>
+    </app-modal>
+
+    <!-- Modal 2: DO Detail Timeline & Add Status Progress -->
+    <app-modal v-model="isDetailModalOpen" custom-style="padding: 2.5rem; width: 95%; max-width: 700px;" @close="closeDetailModal">
+        <template v-slot:title>Detail DO: {{ selectedDO ? selectedDO.nomorDO : '' }}</template>
+        
+        <div v-if="selectedDO" style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <!-- DO Info Details Grid -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; padding: 1.25rem; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(15, 23, 42, 0.4);">
+                <div>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">MAHASISWA</span>
+                    <strong style="font-size: 1rem; color: var(--text-main);">{{ selectedDO.nama }}</strong>
+                    <span style="display: block; font-size: 0.8rem; color: var(--text-muted);">NIM: {{ selectedDO.nim }}</span>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">STATUS PENGIRIMAN</span>
+                    <status-badge mode="do" :status-text="selectedDO.status"></status-badge>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">EKSPEDISI & TGL KIRIM</span>
+                    <strong style="color: var(--text-main);">{{ selectedDO.ekspedisi }}</strong>
+                    <span style="display: block; font-size: 0.8rem; color: var(--text-muted);">Dikirim pada: {{ selectedDO.tanggalKirim }}</span>
+                </div>
+                <div>
+                    <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">PAKET & TOTAL BIAYA</span>
+                    <strong style="color: var(--accent);">{{ selectedDO.paket }}</strong>
+                    <span style="display: block; font-size: 0.8rem; color: var(--success); font-weight: 600;">{{ selectedDO.total | formatRupiah }}</span>
+                </div>
+            </div>
+
+            <!-- Tracking Timeline -->
+            <div>
+                <h4 class="font-display" style="font-size: 1.15rem; margin-bottom: 1rem; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"></path></svg>
+                    Riwayat Perjalanan Paket
+                </h4>
+                
+                <div class="timeline" style="max-height: 250px; overflow-y: auto; padding-right: 0.5rem;">
+                    <div v-for="(progress, idx) in selectedDO.perjalanan" :key="idx" class="timeline-item" :class="{ active: idx === selectedDO.perjalanan.length - 1 }">
+                        <div class="timeline-content">
+                            <h4 style="font-size: 0.9rem; color: var(--text-main);">{{ progress.keterangan }}</h4>
+                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem;">{{ progress.waktu }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form: Add Status Progress -->
+            <div style="border-top: 1px solid var(--glass-border); padding-top: 1.5rem; margin-top: 0.5rem;">
+                <h4 class="font-display" style="font-size: 1.15rem; margin-bottom: 1rem; color: var(--text-main);">Tambah Update Status Perjalanan</h4>
+                
+                <form @submit.prevent="addStatusProgress">
+                    <!-- Update status class/type -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 1rem;">
+                        <div class="input-group" style="margin-bottom: 0;">
+                            <label>Waktu Update (Otomatis)</label>
+                            <input type="text" :value="currentLocalTimeText" disabled style="background: rgba(15, 23, 42, 0.4); cursor: not-allowed; font-size: 0.85rem;">
+                        </div>
+                        <div class="input-group" style="margin-bottom: 0;">
+                            <label>Ubah Status DO</label>
+                            <select v-model="newProgress.status">
+                                <option value="Diproses">Diproses</option>
+                                <option value="Dalam Perjalanan">Dalam Perjalanan</option>
+                                <option value="Diterima">Diterima</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <label>Keterangan Perjalanan *</label>
+                        <!-- Normal input or textarea, with Enter key event listener to save directly -->
+                        <input type="text" v-model.trim="newProgress.keterangan" placeholder="Misal: Paket telah diserahkan ke kurir / Transit di Hub Surabaya" required ref="progressInput">
+                        <span v-if="errors.progressKeterangan" style="color: var(--danger); font-size: 0.75rem;">{{ errors.progressKeterangan }}</span>
+                    </div>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem;">
+                        <button type="submit" class="btn btn-primary" style="padding: 0.6rem 1.25rem; font-size: 0.85rem;">
+                            Simpan Update
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </app-modal>
+</div>

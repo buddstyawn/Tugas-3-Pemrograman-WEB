@@ -1,0 +1,70 @@
+<form @submit.prevent="submitForm">
+    <!-- Nomor DO (ReadOnly) -->
+    <div class="input-group">
+        <label>Nomor DO (Otomatis)</label>
+        <input type="text" :value="nextDONumber" disabled class="input-readonly" style="background: rgba(15, 23, 42, 0.4); cursor: not-allowed; font-weight: 700; color: var(--accent);">
+    </div>
+
+    <!-- NIM & Nama -->
+    <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 1.5rem;">
+        <div class="input-group">
+            <label>NIM Mahasiswa *</label>
+            <input type="text" v-model.trim="form.nim" placeholder="Misal: 043212345" required ref="nimInput">
+            <span v-if="errors.nim" class="error-text" style="color: var(--danger); font-size: 0.75rem;">{{ errors.nim }}</span>
+        </div>
+        <div class="input-group">
+            <label>Nama Lengkap *</label>
+            <input type="text" v-model.trim="form.nama" placeholder="Nama Mahasiswa" required>
+            <span v-if="errors.nama" class="error-text" style="color: var(--danger); font-size: 0.75rem;">{{ errors.nama }}</span>
+        </div>
+    </div>
+
+    <!-- Ekspedisi & Tanggal Kirim -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <div class="input-group">
+            <label>Ekspedisi *</label>
+            <select v-model="form.ekspedisi" required>
+                <option value="" disabled>Pilih Ekspedisi</option>
+                <!-- Using new prop name: 'ekspedisi' instead of 'pengirimanList' -->
+                <option v-for="exp in ekspedisi" :key="exp.kode" :value="exp.kode">{{ exp.nama }}</option>
+            </select>
+            <span v-if="errors.ekspedisi" class="error-text" style="color: var(--danger); font-size: 0.75rem;">{{ errors.ekspedisi }}</span>
+        </div>
+        <div class="input-group">
+            <label>Tanggal Kirim *</label>
+            <input type="date" v-model="form.tanggalKirim" required>
+            <span v-if="errors.tanggalKirim" class="error-text" style="color: var(--danger); font-size: 0.75rem;">{{ errors.tanggalKirim }}</span>
+        </div>
+    </div>
+
+    <!-- Paket Bahan Ajar -->
+    <div class="input-group">
+        <label>Pilih Paket Bahan Ajar *</label>
+        <select v-model="form.paketKode" required>
+            <option value="" disabled>Pilih Paket...</option>
+            <!-- Using new prop name: 'paket' instead of 'paketList' -->
+            <option v-for="p in paket" :key="p.kode" :value="p.kode">{{ p.kode }} - {{ p.nama }}</option>
+        </select>
+        <span v-if="errors.paketKode" class="error-text" style="color: var(--danger); font-size: 0.75rem;">{{ errors.paketKode }}</span>
+    </div>
+
+    <!-- Package Details Section (Reactive) -->
+    <div v-if="selectedPackageDetails" class="glass animate-fade" style="padding: 1.5rem; margin-bottom: 1.5rem; background: rgba(15, 23, 42, 0.3);">
+        <h4 style="font-size: 0.875rem; color: var(--accent); margin-bottom: 0.75rem;">Detail Paket: {{ selectedPackageDetails.nama }}</h4>
+        <div style="font-size: 0.875rem;">
+            <p style="color: var(--text-muted); margin-bottom: 0.25rem;">Isi Paket (Buku):</p>
+            <ul style="padding-left: 1.5rem; margin-bottom: 1rem; color: var(--text-main);">
+                <li v-for="item in selectedPackageDetails.isi" :key="item">{{ item }}</li>
+            </ul>
+            <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--glass-border); padding-top: 0.75rem; font-weight: 600;">
+                <span>Total Harga:</span>
+                <span style="color: var(--success); font-size: 1.1rem;">{{ selectedPackageDetails.harga | formatRupiah }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+        <button type="button" @click="cancel" class="btn btn-outline" style="flex: 1; justify-content: center;">Batal</button>
+        <button type="submit" class="btn btn-primary" style="flex: 2; justify-content: center;">Simpan Delivery Order</button>
+    </div>
+</form>
